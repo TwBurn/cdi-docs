@@ -99,6 +99,9 @@ parameters are copied into the MVM descriptor and the parameters are activated
 immediately. If the MVM is not active, the parameters are copied into the MVM
 descriptor only.
 
+`mvcdi.l` rejects a colour component outside the range 0..255 with an
+`E$IllPrm` error.
+
 `mv_borcol()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -217,6 +220,9 @@ data integrity is not guaranteed for the complete map.
 
 Error concealment is automatically done during a Full Motion video play that makes
 use of a PCL provided that the PCL also includes the error structure.
+
+Some versions of `mvcdi.l` reject a NULL `errdata` or `data` pointer or a
+zero `size` with an `E$IllPrm` error.
 
 `mv_cncl()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
@@ -449,6 +455,9 @@ to 576. Except for stills, the picture rate can be 23, 24, 25, 29 or 30 and:
 - ((W/2 + 15)/16) \* ((H/2 + 15)/16) &leq; 396
 - ((W/2 + 15)/16) \* ((H/2 + 15)/16) \* rate &leq; (396 \* 25)
 
+In practice, the picture rate restriction also applies to stills: an illegal
+picture rate results in an `E$IllPrm` error for any type of map.
+
 `mv_imgsize()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -559,6 +568,8 @@ If this MVM is currently not active, parameter checking is not possible since a 
 a map will exist only after an `mv_play()` is issued (until then no mapsize is available).
 
 When the map is activated by `mv_play()`, the loop variables will be checked.
+`mvcdi.l` rejects an `endaddr` that is not greater than `strtaddr` with an
+`E$IllPrm` error at once, also when the MVM is not active.
 This call is only allowed for MVM's of type Host. For other types, a bad mode error
 will be returned. If the MVM is in scan mode, setting the loopback variables will
 have no immediate effect. As soon as the speed is changed to normal, slow motion
@@ -643,6 +654,9 @@ the next picture change. If the `scroll` parameter is not zero and the window
 move is over less than 16 lines, the window will be repositioned on the next vertical
 retrace.
 
+`mvcdi.l` rejects an `x` or `y` outside the range -32767..32767 with an
+`E$IllPrm` error.
+
 This is a privileged call and may be used only by a process with a userID of the super
 user or with the userID of the process which created the descriptor.
 
@@ -718,6 +732,8 @@ In synchronized mode, this parameter contains the path number of the active MPEG
 
 The synchronization offset parameter indicates the constant difference between the timing parameters in the audio and video sequence. This parameter is defined, in units of 22.5 kHz, as the most significant 32 bits of the difference between the decoder system clocks in the MPEG Video decoder and the MPEG Audio decoder. In a formula: `dsc(video) - dsc(audio)`.
 
+`mvcdi.l` rejects a sync path number greater than 31 with an `E$IllPrm` error.
+
 `mv_cdplay()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -768,6 +784,8 @@ In synchronized mode, this parameter contains the path number of the active MPEG
 
 The synchronization offset parameter indicates the constant difference between the timing parameters in the audio and video sequence. This parameter is defined, in units of 22.5 kHz, as the most significant 32 bits of the difference between the decoder system clocks in the MPEG Video decoder and the MPEG Audio decoder. In a formula: `dsc(video) - dsc(audio)`.
 
+`mvcdi.l` rejects a sync path number greater than 31 with an `E$IllPrm` error.
+
 `mv_hostplay()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -791,6 +809,9 @@ If the specified map is currently active, the new parameters will become effecti
 the next picture change. If the `scroll` parameter is not zero and the window
 move is over less than 16 pixels and less than 16 lines, the window will be
 repositioned on the next vertical retrace.
+
+`mvcdi.l` rejects an `x` or `y` outside the range -32767..32767 with an
+`E$IllPrm` error.
 
 This is a privileged call and may be used only by a process with a userID of the super
 user or with the userID of the process which created the descriptor.
@@ -1127,6 +1148,9 @@ If the specified map is currently active, the new parameters will become effecti
 the next picture change. If the `scroll` parameter is not zero and the window
 move is less than 16 pixels and less than 16 lines, the window will be repositioned
 on the next vertical retrace.
+
+`mvcdi.l` rejects an `x`, `y`, `width` or `height` outside the range
+-32767..32767 with an `E$IllPrm` error.
 
 If the MVM is not active, the parameters are copied into the MVM descriptor and will
 be executed as soon as the MVM becomes active.
