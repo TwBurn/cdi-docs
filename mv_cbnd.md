@@ -99,6 +99,9 @@ parameters are copied into the MVM descriptor and the parameters are activated
 immediately. If the MVM is not active, the parameters are copied into the MVM
 descriptor only.
 
+`mvcdi.l` rejects a colour component outside the range 0..255 with an
+`E$IllPrm` error.
+
 `mv_borcol()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -107,11 +110,10 @@ otherwise `-1` is returned and `errno` is set.
 ### `mv_chspeed()` Change the MPEG Video playback speed
 
 ```c
-mv_chspeed(path, offset, speed, pcl)
+mv_chspeed(path, speed, offset, pcl)
 int      path,       /* Path Number */
-         offset,     /* Offset to start */
          speed,      /* Speed parameter */
-         syncoffset; /* Sync offset to video */
+         offset;     /* Offset to start */
 PCL      *pcl;       /* Address of PCL structure */
 ```
 
@@ -205,11 +207,11 @@ otherwise `-1` is returned and `errno` is set.
 ### `mv_cncl()` Replace errors in MPEG Video datablock
 
 ```c
-mv_cncl(path, size, errdata, data)
-int     path,            /* Path Number */
-        size;            /* Size of the datablock to correct */
+mv_cncl(path, errdata, size, data)
+int     path;            /* Path Number */
 PL_ERR  *errdata;        /* Error data structure */
-char    *data            /* Pointer to data */
+int     size;            /* Size of the datablock to correct */
+char    *data;           /* Pointer to data */
 ```
 
 This function, for host only, replaces suspected data in an MPEG datablock. If the
@@ -218,6 +220,9 @@ data integrity is not guaranteed for the complete map.
 
 Error concealment is automatically done during a Full Motion video play that makes
 use of a PCL provided that the PCL also includes the error structure.
+
+Some versions of `mvcdi.l` reject a NULL `errdata` or `data` pointer or a
+zero `size` with an `E$IllPrm` error.
 
 `mv_cncl()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
@@ -273,16 +278,13 @@ otherwise `-1` is returned and `errno` is set.
 ### `mv_create()` Reserve and initialize a video map descriptor
 
 ```c
-mv_create(path, type)
+int mv_create(path, type)
 int     path,   /* Path Number */
         type;   /* Descriptor Type */
 ```
 
 This call reserves and initializes an MVM descriptor. The format of the descriptor can be found in the
-`mv.h` file. The initial values of the descriptor fields
-are given in the following table:
-
-||
+`mv.h` file.
 
 If the selected type is "still:, the `mv_play()` call returns an `E$IllPrm` error when the page
 number is out of bounds. Page zero is the first selectable page.
@@ -308,7 +310,7 @@ Bit 12-15: When bit 11 is set, these bits indicate in what page the data must be
 stored. The application should check the CSD to know the number of Still
 pages supported by the hardware.
 
-`mv_create()` function returns `0` if successful,
+`mv_create()` function returns the video mapID if successful,
 otherwise `-1` is returned and `errno` is set.
 
 -----
@@ -355,11 +357,11 @@ otherwise `-1` is returned and `errno` is set.
 ### `mv_cdnext()` Display next CD picture
 
 ```c
-mv_cdnext(path, page_number, offset, pcl)
+mv_cdnext(path, offset, pcl, page_number)
 int     path,        /* Path Number */
-        page_number, /* Page number (stills only) */
         offset;      /* Offset to start */
 PCL     *pcl;        /* Address of PCL structure */
+int     page_number; /* Page number (stills only) */
 ```
 
 This function must be used to step to the first or the next picture when in single
@@ -393,10 +395,10 @@ otherwise `-1` is returned and `errno` is set.
 ### `mv_hostnext()` Display next Host picture
 
 ```c
-mv_hostnext(path, page_number, offset)
+mv_hostnext(path, offset, page_number)
 int     path,        /* Path Number */
-        page_number, /* Page number (stills only) */
-        offset;      /* Offset to start */
+        offset,      /* Offset to start */
+        page_number; /* Page number (stills only) */
 ```
 
 This function must be used to step to the first or the next picture when in single
@@ -429,11 +431,15 @@ otherwise `-1` is returned and `errno` is set.
 ```c
 mv_imgsize(path, vimid, width, height, rate)
 int     path,     /* Path Number */
-        vimid;    /* Video mapID */
+        vimid,    /* Video mapID */
         width,    /* Width (UCM coords) */
         height,   /* Height (UCM coords) */
         rate;     /* Picture rate (23..25 or 29..30) */
 ```
+
+> Bug: some versions of `mvcdin.l` do not pass the `rate` parameter of
+> `mv_imgsize()` to the driver, which then gets a leftover, random value.
+> `mvcdi.l` is not affected.
 
 This function sets in the MVM descriptor the picture size and picture rate of the
 sequence to be played.
@@ -452,6 +458,9 @@ to 576. Except for stills, the picture rate can be 23, 24, 25, 29 or 30 and:
 
 - ((W/2 + 15)/16) \* ((H/2 + 15)/16) &leq; 396
 - ((W/2 + 15)/16) \* ((H/2 + 15)/16) \* rate &leq; (396 \* 25)
+
+In practice, the picture rate restriction also applies to stills: an illegal
+picture rate results in an `E$IllPrm` error for any type of map.
 
 `mv_imgsize()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
@@ -475,29 +484,29 @@ The video map descriptor has the following format:
 
 ```c
 typedef struct _mvmapdesc {
-    unsigned short  MD_Id;        /* Id of the MVM */
-    unsigned short  MD_Type;      /* type of this map */
-    unsigned short  MD_Stream;    /* Current stream number */
-    unsigned int    MD_StLoop;    /* Start address of loop */
-    unsigned int    MD_EnLoop;    /* End address of loop */
-    unsigned short  MD_LpCnt;     /* Initial loopback count */
-    unsigned short  MD_LCntr;     /* Remaining loops */
-    unsigned int    MD_ImgSz;     /* Image size (W:H) */
-    unsigned int    MD_DecWin;    /* Window in the image (W:H) */
-    unsigned int    MD_DecOff;    /* Offset window to decode (H:V) */
-    unsigned int    MD_ScrOrg;    /* Origin offset window (H:V) */
-    unsigned int    MD_ScrOff;    /* Offset within screen (H:V) */
-    unsigned int    MD_BCol;      /* Border color */
-    unsigned int    MD_Speed;     /* Display speed */
-    unsigned int    MD_TimeCd;    /* timecode of current picture */
-    unsigned short  MD_TmpRef;    /* temporal reference */
-    unsigned char   MD_PicRt,     /* picture rate */
-                    MD_Res1[11];  /* reserved */
+    short   MD_Id;        /* Id of the MVM */
+    short   MD_Type;      /* type of this map */
+    short   MD_Stream;    /* Current stream number */
+    long    MD_StLoop;    /* Start address of loop */
+    long    MD_EnLoop;    /* End address of loop */
+    short   MD_LpCnt;     /* Initial loopback count */
+    short   MD_LCntr;     /* Remaining loops */
+    long    MD_ImgSz;     /* Image size (W:H) */
+    long    MD_DecWin;    /* Window in the image (W:H) */
+    long    MD_DecOff;    /* Offset window to decode (H:V) */
+    long    MD_ScrOrg;    /* Origin offset window (H:V) */
+    long    MD_ScrOff;    /* Offset within screen (H:V) */
+    long    MD_BCol;      /* Border color */
+    long    MD_Speed;     /* Display speed */
+    long    MD_TimeCd;    /* timecode of current picture */
+    short   MD_TmpRef;    /* temporal reference */
+    char    MD_PicRt,     /* picture rate */
+            MD_Res1[11];  /* reserved */
 } MVmapDesc;
 ```
 
-`mv_info()` function returns `0` if successful,
-otherwise `-1` is returned and `errno` is set.
+`mv_info()` function returns the pointer to the map descriptor if successful,
+otherwise `NULL` is returned and `errno` is set.
 
 -----
 
@@ -536,8 +545,10 @@ difference in between SCRs is negative or greater than
 0.70 seconds, a positive delta value less than or
 equal to 15,750 is considered as an illegal parameter.
 
-`mv_jump()` function returns `0` if successful,
+`mv_jump()` function returns a value `>= 0` if successful,
 otherwise `-1` is returned and `errno` is set.
+
+> Some versions of `mvcdi.l` always return `0` if successful.
 
 -----
 
@@ -561,6 +572,8 @@ If this MVM is currently not active, parameter checking is not possible since a 
 a map will exist only after an `mv_play()` is issued (until then no mapsize is available).
 
 When the map is activated by `mv_play()`, the loop variables will be checked.
+`mvcdi.l` rejects an `endaddr` that is not greater than `strtaddr` with an
+`E$IllPrm` error at once, also when the MVM is not active.
 This call is only allowed for MVM's of type Host. For other types, a bad mode error
 will be returned. If the MVM is in scan mode, setting the loopback variables will
 have no immediate effect. As soon as the speed is changed to normal, slow motion
@@ -633,7 +646,7 @@ int     path,     /* Path Number */
         vimid,    /* Video mapID */
         x,        /* Horizontal Origin (UCM coordinates) */
         y,        /* Vertical Origin (UCM coordinates) */
-        scroll;   /* Scroll Flag (not 1: scroll, 0: no scroll) */
+        scroll;   /* Scroll Flag (not 0: scroll, 0: no scroll) */
 ```
 
 MV_Org sets the origin of the window relative to the top left corner of the full screen
@@ -644,6 +657,9 @@ If the specified map is currently active, the new parameters will become effecti
 the next picture change. If the `scroll` parameter is not zero and the window
 move is over less than 16 lines, the window will be repositioned on the next vertical
 retrace.
+
+`mvcdi.l` rejects an `x` or `y` outside the range -32767..32767 with an
+`E$IllPrm` error.
 
 This is a privileged call and may be used only by a process with a userID of the super
 user or with the userID of the process which created the descriptor.
@@ -683,7 +699,7 @@ int      path,       /* Path Number */
          speed,      /* Speed */
          offset,     /* Offset in PCL buffer */
          syncmode,   /* Sync mode/path to sync */
-         syncoffset; /* Sync offset to video */
+         syncoffset; /* Sync offset to audio */
 PCL      *pcl;       /* Address of PCL structure */
 STAT_BLK *statusblk; /* Pointer to statusblock */
 ```
@@ -719,6 +735,8 @@ If the sync mode parameter is set to `-1`, then the decoder assumes that no sync
 In synchronized mode, this parameter contains the path number of the active MPEG Audio play to which this MPEG Video play should synchronize itself. In the synchronized mode, no queuing will be done. Any play request while the decoder is in the synchronized mode will result in `E$DevBsy`. The play that is active on the (sync) path to which this function wants to synchronize, should have been started by the same process and user. If not, a permission error will result.
 
 The synchronization offset parameter indicates the constant difference between the timing parameters in the audio and video sequence. This parameter is defined, in units of 22.5 kHz, as the most significant 32 bits of the difference between the decoder system clocks in the MPEG Video decoder and the MPEG Audio decoder. In a formula: `dsc(video) - dsc(audio)`.
+
+`mvcdi.l` rejects a sync path number greater than 31 with an `E$IllPrm` error.
 
 `mv_cdplay()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
@@ -770,6 +788,8 @@ In synchronized mode, this parameter contains the path number of the active MPEG
 
 The synchronization offset parameter indicates the constant difference between the timing parameters in the audio and video sequence. This parameter is defined, in units of 22.5 kHz, as the most significant 32 bits of the difference between the decoder system clocks in the MPEG Video decoder and the MPEG Audio decoder. In a formula: `dsc(video) - dsc(audio)`.
 
+`mvcdi.l` rejects a sync path number greater than 31 with an `E$IllPrm` error.
+
 `mv_hostplay()` function returns `0` if successful,
 otherwise `-1` is returned and `errno` is set.
 
@@ -783,7 +803,7 @@ int     path,     /* Path Number */
         vimid,    /* Video mapID */
         x,        /* Horizontal Origin (UCM coordinates) */
         y,        /* Vertical Origin (UCM coordinates) */
-        scroll;   /* Scroll Flag (not 1: scroll, 0: no scroll) */
+        scroll;   /* Scroll Flag (not 0: scroll, 0: no scroll) */
 ```
 
 This function sets the position of the window on the full screen image, relative to the
@@ -793,6 +813,9 @@ If the specified map is currently active, the new parameters will become effecti
 the next picture change. If the `scroll` parameter is not zero and the window
 move is over less than 16 pixels and less than 16 lines, the window will be
 repositioned on the next vertical retrace.
+
+`mvcdi.l` rejects an `x` or `y` outside the range -32767..32767 with an
+`E$IllPrm` error.
 
 This is a privileged call and may be used only by a process with a userID of the super
 user or with the userID of the process which created the descriptor.
@@ -849,7 +872,7 @@ otherwise `-1` is returned and `errno` is set.
 ```c
 mv_selstrm(path, vimid, stream, width, height, rate)
 int     path,     /* Path Number */
-        vimid;    /* Video mapID */
+        vimid,    /* Video mapID */
         stream,   /* MPEG Video stream number (0..15) */
         width,    /* Width (UCM coords) */
         height,   /* Height (UCM coords) */
@@ -907,8 +930,8 @@ otherwise `-1` is returned and `errno` is set.
 
 ```c
 mv_slink(path, subptr)
-int  path,         /* Path Number */
-     subptr;       /*ptr. name of subr. module*/
+int  path;         /* Path Number */
+char *subptr;      /*ptr. name of subr. module*/
 ```
 
 This function is used as a generalized method of
@@ -941,8 +964,10 @@ applies even when they are linked by different
 processes. However, more than one process may be
 linked to the same subroutine module.
 
-`mv_slink()` function returns `0` if successful,
+`mv_slink()` function returns a value `>= 0` if successful,
 otherwise `-1` is returned and `errno` is set.
+
+> Some versions of `mvcdi.l` always return `0` if successful.
 
 -----
 
@@ -965,22 +990,22 @@ By using the returned MapID value, more information can be retrieved by issuing 
 This is a privileged call and may be used only by a process with a userID of the super
 user or, if a play is active, with the userID of the process which started that play.
 
-`mv_status()` returns the status of the current audio play in the structure
+`mv_status()` returns the status of the current video play in the structure
 pointed to by `mvstatus`. `MotionStatus` is defined in `mv.h` and below:
 
 ```c
 typedef struct _motionstatus {
-    unsigned short  MVS_LCntr;      /* loops remaining */
-             char   *MVS_CurAdr;    /* address to retrieve data */
-    unsigned int    MVS_Speed;      /* display speed */
-    unsigned int    MVS_ImgSz;      /* image size of current stream */
-    unsigned int    MVS_TimeCd;     /* timecode of current picture */
-    unsigned short  MVS_TmpRef;     /* temporal reference */
-    unsigned short  MVS_Stream;     /* current stream number */
-    unsigned char   MVS_PicRt,      /* picture rate */
-                    MVS_Res1;       /* reserved */
-    unsigned int    MVS_DSC,        /* Video decoder system clock */
-                    MVS_Res2;       /* reserved */
+    short   MVS_LCntr;      /* loops remaining */
+    char    *MVS_CurAdr;    /* address to retrieve data */
+    long    MVS_Speed;      /* display speed */
+    long    MVS_ImgSz;      /* image size of current stream */
+    long    MVS_TimeCd;     /* timecode of current picture */
+    short   MVS_TmpRef;     /* temporal reference */
+    short   MVS_Strm;       /* current stream number */
+    char    MVS_PicRt,      /* picture rate */
+            MVS_Res1;       /* reserved */
+    long    MVS_DSC,        /* Video decoder system clock */
+            MVS_Res2;       /* reserved */
 } MotionStatus;
 ```
 
@@ -1072,7 +1097,7 @@ int     path,     /* Path Number */
         y,        /* Vertical Offset (UCM coordinates) */
         width,    /* Width (UCM coordinates) */
         height,   /* Height (UCM coordinates) */
-        scroll;   /* Scroll Flag (not 1: scroll, 0: no scroll) */
+        scroll;   /* Scroll Flag (not 0: scroll, 0: no scroll) */
 ```
 
 This function defines the display window within the decoded picture. It does not
@@ -1127,6 +1152,9 @@ If the specified map is currently active, the new parameters will become effecti
 the next picture change. If the `scroll` parameter is not zero and the window
 move is less than 16 pixels and less than 16 lines, the window will be repositioned
 on the next vertical retrace.
+
+`mvcdi.l` rejects an `x`, `y`, `width` or `height` outside the range
+-32767..32767 with an `E$IllPrm` error.
 
 If the MVM is not active, the parameters are copied into the MVM descriptor and will
 be executed as soon as the MVM becomes active.
