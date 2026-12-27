@@ -181,8 +181,8 @@ returned and `errno` is set.
 ### `ma_create()` Reserve and initialize an audio map descriptor
 
 ```c
-ma_create(path, type)
-int    path; /* Path Number */
+int ma_create(path, type)
+int    path, /* Path Number */
        type; /* Descriptor Type */
 ```
 
@@ -224,6 +224,9 @@ to allocate (and return) an audio map. The
 address and size of this map is passed to the
 system with the `ma_play()` function.
 
+`ma_create()` returns the audio mapID if successful; otherwise `-1`
+is returned and `errno` is set.
+
 -----
 
 ### `ma_info()` Return a pointer to the audio map descriptor
@@ -242,7 +245,7 @@ calling the appropriate functions.
 The audio map descriptor has the following format:
 
 ```c
-typedef struct mamapdesc {
+typedef struct _mamapdesc {
    unsigned short  MD_Id;
    unsigned short  MD_Type;
    unsigned short  MD_Stream;
@@ -254,13 +257,14 @@ typedef struct mamapdesc {
    unsigned char   MD_At_LR;
    unsigned char   MD_At_RR;
    unsigned char   MD_At_RL;
-   unsigned char[10] Reserved;
-} MAmapDESC;
+} MAmapDesc;
 ```
 
 `ma_info()` returns the pointer to the mapdescriptor
-if-the call is successful, otherwise `-1` is returned
+if the call is successful, otherwise `NULL` is returned
 and `errno` is set.
+
+> The original manual says that `-1` is returned on error; the library returns `NULL`.
 
 -----
 
@@ -296,8 +300,10 @@ difference in between SCRs is negative or greater than
 0.70 seconds, a positive delta value less than or
 equal to 15,750 is considered as an illegal parameter.
 
-`ma_jump()` returns `0` if successful, otherwise `-1` is
+`ma_jump()` returns a value `>= 0` if successful, otherwise `-1` is
 returned and `errno` is set.
+
+> Some versions of `macdi.l` always return `0` if successful.
 
 -----
 
@@ -355,14 +361,14 @@ mode with video, then this `ma_loop()` will
 result in a bad mode error.
 
 Variable `startaddr` must be smaller then variable
-endaddr. `count` may vary between 0 and 65536.
+endaddr. `count` may vary between 0 and 65535.
 
 `ma_loop()` returns `0` if successful; otherwise `-1`
 returned and `errno` is set.
 
-### `ma_pause()` Pause the current asynchronous play
-
 -----
+
+### `ma_pause()` Pause the current asynchronous play
 
 ```c
 ma_pause(path)
@@ -469,7 +475,7 @@ int      path,         /* Path Number */
          offset,       /* Offset within audio map */
          syncmode,     /* Sync mode/path to sync with */
          syncoffset;   /* Sync offset */
-int      *audmap;      /* Pointer to audio map */
+char     *audmap;      /* Pointer to audio map */
 STAT_BLK *statusblk;   /* Pointer to statusblock */
 ```
 
@@ -540,7 +546,7 @@ user, otherwise a "permission" error will resulte
 
 ```c
 ma_release(path)
-int  path, /* Path Number */
+int  path; /* Path Number */
 ```
 
 When an MPEG Audio play has finished, the process should release the MPEG audio
@@ -561,14 +567,17 @@ If the audio output was not yet muted, the `ma_release()` call will mute the
 output of the audio. If the device is not allocated to the path, then a "bad mode"
 error will be returned.
 
+`ma_release()` returns `0` if successful; otherwise `-1` is
+returned and `errno` is set.
+
 -----
 
 ### `ma_slink()` Link to external subroutine module
 
 ```c
 ma_slink(path, subptr)
-int  path,         /* Path Number */
-     subptr;       /* Pointer to the name of subroutine module */
+int  path;         /* Path Number */
+char *subptr;      /* Pointer to the name of subroutine module */
 ```
 
 This function is used as a generalized method of
@@ -601,8 +610,10 @@ applies even when they are linked by different
 processes. However, more than one process may be
 linked to the same subroutine module.
 
-`ma_slink()` function returns `0` if successful,
+`ma_slink()` function returns a value `>= 0` if successful,
 otherwise `-1` is returned and `errno` is set.
+
+> Some versions of `macdi.l` always return `0` if successful.
 
 -----
 
@@ -631,14 +642,16 @@ pointed to by `mastatus`. `MA_status` is defined in `ma.h` and below:
 
 ```c
 typedef struct _audiostatus {
-    unsigned short MAS_Stream;    /* Actually decoded stream */
+    unsigned short MAS_Strm;      /* Actually decoded stream */
     unsigned int   MAS_Att;       /* Actual attenuator status */
     unsigned int   MAS_Head;      /* Audio frame header */
-    unsigned int   MAS_CurAdr;    /* Current pointer in audio map */
-             int   MAS_DSC;       /* Decoder system clock value */
-    unsigned char  MAS_res[14];   /* Reserved */
+    unsigned int   MAS_CurPtr;    /* Current pointer in audio map */
+    unsigned int   MAS_DSC;       /* Decoder system clock value */
 } MA_status;
 ```
+
+> `MA_status` in `ma.h` is 18 bytes long, but the decoder fills in a 32-byte block
+> (14 reserved bytes follow `MAS_DSC`), so pass a buffer of at least 32 bytes.
 
 `ma_status()` returns the audio mapID if successful; otherwise `-1` is,
 returned and `errno` is set.
@@ -661,7 +674,7 @@ to receive a signal from the decoding system.
 
 In case where one (or more) of the indicated events
 happens, a signal will be received. The value of
-this signal consists of two parts. The upper S bits
+this signal consists of two parts. The upper 5 bits
 of the 16-bit signal value are determined by the
 application at the moment it issued the `ma_trigger()`
 call. The remaining bits reflect the status of the
