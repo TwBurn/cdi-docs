@@ -437,6 +437,10 @@ int     path,     /* Path Number */
         rate;     /* Picture rate (23..25 or 29..30) */
 ```
 
+> Bug: some versions of `mvcdin.l` do not pass the `rate` parameter of
+> `mv_imgsize()` to the driver, which then gets a leftover, random value.
+> `mvcdi.l` is not affected.
+
 This function sets in the MVM descriptor the picture size and picture rate of the
 sequence to be played.
 
