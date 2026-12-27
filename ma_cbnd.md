@@ -298,7 +298,8 @@ value will have no influence at all.
 Since a discontinuity in SCR is detected only if the
 difference in between SCRs is negative or greater than
 0.70 seconds, a positive delta value less than or
-equal to 15,750 is considered as an illegal parameter.
+equal to 15,750 is considered as an illegal parameter. `macdi.l` also
+rejects a delta value of zero with an `E$IllPrm` error.
 
 `ma_jump()` returns a value `>= 0` if successful, otherwise `-1` is
 returned and `errno` is set.
@@ -361,7 +362,8 @@ mode with video, then this `ma_loop()` will
 result in a bad mode error.
 
 Variable `startaddr` must be smaller then variable
-endaddr. `count` may vary between 0 and 65535.
+endaddr; `macdi.l` rejects a call that does not meet this with an
+`E$IllPrm` error at once, also when the map is not active. `count` may vary between 0 and 65535.
 
 `ma_loop()` returns `0` if successful; otherwise `-1`
 returned and `errno` is set.
@@ -452,6 +454,9 @@ most significant 32 bits of the difference between
 the decoder system clocks in the MPEG Video decoder
 and the MPEG audio decoder.
 
+`macdi.l` rejects a sync mode parameter outside the range -2..31 with an
+`E$IllPrm` error.
+
 In synchronized mode, no queuing will be done. Any
 play request while the decoder is in the
 synchronized mode will result in an "device busy"
@@ -503,6 +508,10 @@ tested before the play is started. If these
 variables are not correct (not within the offered
 map), an `E$IllPrm` error is returned. otherwise the
 playback starts at the starting loopback point.
+
+The offset must be less than the size of the audio map,
+otherwise an `E$IllPrm` error is returned.
+
 If the sync mode parameter is set to `-1`, then the
 system assumes that no synchronization to video is
 required.
@@ -528,6 +537,9 @@ parameter is defined in units of 22.5 kHz, as the
 most significant 32 bits of the difference between
 the decoder system clocks in the MPEG Video
 decoder and the MPEG audio decoder.
+
+`macdi.l` rejects a sync mode parameter outside the range -2..31 with an
+`E$IllPrm` error.
 
 In synchronized mode, no queuing will be done. Any
 play request while the decoder is in the
